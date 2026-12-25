@@ -1,5 +1,6 @@
 package ru.lera.weather
 
+// Все рисунки: небо, солнце, луна, облака, значки (картинок нет, всё нарисовано кодом)
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.graphics.StrokeJoin
@@ -30,6 +31,7 @@ import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.random.Random
 
+// Цвет неба зависит от погоды и времени суток
 /** Фон неба под текущую погоду. */
 fun skyBrush(code: Int, isDay: Boolean): Brush {
     val colors = if (!isDay) listOf(Color(0xFF17213F), Color(0xFF3B3163)) else when (sky(code)) {
@@ -41,19 +43,24 @@ fun skyBrush(code: Int, isDay: Boolean): Brush {
     return Brush.verticalGradient(colors)
 }
 
+// Анимированное небо
 /** Живое небо: солнце, луна, облака, дождь, снег, туман, молнии. */
 @Composable
 fun SkyScene(code: Int, isDay: Boolean, modifier: Modifier = Modifier) {
+    // Два бесконечных счётчика: медленный и быстрый, они двигают картинку
     val transition = rememberInfiniteTransition(label = "sky")
     val slow by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(9000, easing = LinearEasing)), label = "slow")
     val fast by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(1300, easing = LinearEasing)), label = "fast")
+    // Canvas: холст, на котором рисуем
     Canvas(modifier) {
         val s = sky(code)
         val u = size.height / 100f
         val wave = sin(slow * 2f * PI.toFloat())
+        // Ночью добавляем звёзды
         if (!isDay) stars(slow)
         val orb = Offset(size.width - 34f * u, 34f * u)
         if (s == Sky.CLEAR || s == Sky.CLOUDY) if (isDay) sun(orb, 17f * u, slow) else moon(orb, 16f * u)
+        // Что в небе: ничего, облачко или тучи
         when (s) {
             Sky.CLEAR -> Unit
             Sky.CLOUDY -> cloud(Offset(orb.x - 14f * u + wave * 5f * u, 52f * u), 1.0f * u, Color.White)
@@ -63,6 +70,7 @@ fun SkyScene(code: Int, isDay: Boolean, modifier: Modifier = Modifier) {
                 cloud(Offset(size.width - 36f * u + wave * 4f * u, 42f * u), 1.15f * u, dim)
             }
         }
+        // Осадки: дождь, снег или туман
         val left = size.width - 68f * u
         when (s) {
             Sky.RAIN, Sky.STORM -> repeat(14) { i ->
@@ -85,6 +93,7 @@ fun SkyScene(code: Int, isDay: Boolean, modifier: Modifier = Modifier) {
             }
             else -> Unit
         }
+        // Молния, вспыхивает время от времени
         if (s == Sky.STORM && (slow * 6f) % 1f < 0.18f) {
             val x = size.width - 34f * u
             drawPath(
@@ -98,6 +107,7 @@ fun SkyScene(code: Int, isDay: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
+// Солнце с вращающимися лучами
 private fun DrawScope.sun(center: Offset, r: Float, t: Float) {
     val pulse = 1f + 0.06f * sin(t * 6f * PI.toFloat())
     drawCircle(Color(0x33FFF2B0), r * 1.9f * pulse, center)
@@ -112,6 +122,7 @@ private fun DrawScope.sun(center: Offset, r: Float, t: Float) {
     drawCircle(Color(0xFFFFD45E), r, center)
 }
 
+// Луна
 private fun DrawScope.moon(center: Offset, r: Float) {
     // полумесяц: круг минус смещённый круг
     val full = Path().apply { addOval(androidx.compose.ui.geometry.Rect(center, r)) }
@@ -120,6 +131,7 @@ private fun DrawScope.moon(center: Offset, r: Float) {
     drawPath(Path.combine(androidx.compose.ui.graphics.PathOperation.Difference, full, bite), Color(0xFFFFF1CC), blendMode = BlendMode.SrcOver)
 }
 
+// Облако из кругов и прямоугольника
 private fun DrawScope.cloud(at: Offset, k: Float, color: Color) {
     val path = Path().apply {
         addOval(androidx.compose.ui.geometry.Rect(at + Offset(-14f * k, 2f * k), 12f * k))
@@ -130,6 +142,7 @@ private fun DrawScope.cloud(at: Offset, k: Float, color: Color) {
     drawPath(path, color)
 }
 
+// Мерцающие звёзды
 private fun DrawScope.stars(t: Float) {
     val r = Random(5)
     repeat(28) {
@@ -139,6 +152,7 @@ private fun DrawScope.stars(t: Float) {
     }
 }
 
+// Маленькие значки для списков по часам и по дням
 /** Маленький значок погоды для списков. */
 @Composable
 fun SkyIcon(code: Int, isDay: Boolean, modifier: Modifier = Modifier) {
@@ -172,6 +186,7 @@ fun SkyIcon(code: Int, isDay: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
+// Значок "Где я"
 /** «Где я»: прицел. */
 @Composable
 fun LocateIcon() {
@@ -185,6 +200,7 @@ fun LocateIcon() {
     }
 }
 
+// Значок карты
 /** «Карта»: сложенный лист. */
 @Composable
 fun MapIcon() {

@@ -1,5 +1,6 @@
 package ru.lera.weather
 
+// Экран с картой (карта OpenStreetMap, библиотека osmdroid)
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.drawable.BitmapDrawable
@@ -46,6 +47,7 @@ import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
 
+// КАРТА
 /** Карта OpenStreetMap: тыкаешь в точку и видишь там погоду. */
 @Composable
 fun MapScreen(vm: WeatherViewModel) {
@@ -53,12 +55,15 @@ fun MapScreen(vm: WeatherViewModel) {
     val close = { vm.closePin(); vm.message = null; vm.screen = Screen.HOME }
     BackHandler { if (vm.pin != null) vm.closePin() else close() }
 
+    // Метка на карте
     val marker = remember { arrayOfNulls<Marker>(1) }
+    // Создаём карту один раз и настраиваем
     val map = remember {
         // load() кладёт кэш карты в папку приложения: разрешение на память не нужно
         Configuration.getInstance().load(context, context.getSharedPreferences("osmdroid", 0))
         Configuration.getInstance().userAgentValue = context.packageName
         MapView(context).apply {
+            // Откуда брать картинки карты и можно ли увеличивать пальцами
             setTileSource(TileSourceFactory.MAPNIK)
             setMultiTouchControls(true)
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
@@ -66,9 +71,11 @@ fun MapScreen(vm: WeatherViewModel) {
             minZoomLevel = 3.0
             maxZoomLevel = 18.0
             setVerticalMapRepetitionEnabled(false)
+            // Открываем карту на выбранном городе
             val start = vm.pin?.let { GeoPoint(it.lat, it.lon) } ?: GeoPoint(vm.city.lat, vm.city.lon)
             controller.setZoom(6.0)
             controller.setCenter(start)
+            // Слушаем нажатия: передаём координаты точки в ViewModel
             overlays.add(MapEventsOverlay(object : MapEventsReceiver {
                 override fun singleTapConfirmedHelper(p: GeoPoint): Boolean {
                     vm.tapMap(p.latitude, p.longitude)
@@ -79,6 +86,7 @@ fun MapScreen(vm: WeatherViewModel) {
             }))
         }
     }
+    // Включаем карту при открытии экрана и выключаем при уходе
     DisposableEffect(map) {
         map.onResume()
         onDispose {
@@ -87,6 +95,7 @@ fun MapScreen(vm: WeatherViewModel) {
         }
     }
 
+    // Кнопка "Где я" на карте: переезжаем к себе и показываем погоду
     val locate = rememberLocate(vm) {
         vm.withLocation {
             map.controller.setZoom(11.0)
@@ -96,10 +105,12 @@ fun MapScreen(vm: WeatherViewModel) {
     }
 
     Box(Modifier.fillMaxSize().background(Dark).safeDrawingPadding()) {
+        // Вставляем обычную карту Android внутрь экрана на Compose
         AndroidView(
             factory = { map },
             modifier = Modifier.fillMaxSize().clipToBounds(),
             update = { view ->
+                // Убираем старую метку и ставим новую
                 val pin = vm.pin
                 marker[0]?.let { view.overlays.remove(it) }
                 marker[0] = null
@@ -115,11 +126,13 @@ fun MapScreen(vm: WeatherViewModel) {
                 view.invalidate()
             },
         )
+        // Кнопка "назад" и подсказка сверху
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundButton(close, Modifier.shadow(6.dp, CircleShape), color = Dark) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад", tint = Cream) }
             Spacer(Modifier.width(10.dp))
             Text(if (vm.loading) "Ищу тебя…" else vm.message ?: "Ткни в любое место", Modifier.clip(CircleShape).background(Dark).padding(horizontal = 18.dp, vertical = 11.dp), style = style(15, 800, Cream))
         }
+        // Снизу: "Где я", подпись карты и карточка погоды
         Column(Modifier.align(Alignment.BottomCenter).padding(14.dp)) {
             RoundButton(locate, Modifier.align(Alignment.End).padding(bottom = 8.dp).shadow(6.dp, CircleShape), color = Dark) { LocateIcon() }
             // подпись обязательна по правилам OpenStreetMap
@@ -129,6 +142,7 @@ fun MapScreen(vm: WeatherViewModel) {
     }
 }
 
+// Карточка с погодой в выбранной точке
 @Composable
 private fun PinCard(vm: WeatherViewModel, pin: Pin) {
     Column(Modifier.padding(top = 8.dp).fillMaxWidth().shadow(10.dp, RoundedCornerShape(28.dp)).clip(RoundedCornerShape(28.dp)).background(Cream).padding(18.dp)) {
@@ -140,6 +154,7 @@ private fun PinCard(vm: WeatherViewModel, pin: Pin) {
             RoundButton(vm::closePin, color = Color(0x18000000)) { Icon(Icons.Filled.Close, "Закрыть", tint = Ink) }
         }
         val f = pin.forecast
+        // Три состояния: ошибка, загрузка, готово
         when {
             pin.error != null -> Text(pin.error, Modifier.padding(top = 10.dp), style = style(14, 800, Red))
             f == null -> Box(Modifier.fillMaxWidth().height(90.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Green) }
@@ -158,6 +173,7 @@ private fun PinCard(vm: WeatherViewModel, pin: Pin) {
     }
 }
 
+// Рисуем красную точку для метки
 private fun pinIcon(view: MapView): BitmapDrawable {
     val d = view.resources.displayMetrics.density
     val side = (34 * d).toInt()

@@ -1,25 +1,33 @@
 package ru.lera.weather
 
+// Данные о погоде и всё, что с ними делается без экрана
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 import kotlin.math.roundToInt
 
+// Город: название, область со страной, широта и долгота
 data class City(val name: String, val subtitle: String, val lat: Double, val lon: Double) {
+    // Короткий "номер" города по координатам, чтобы не путать одинаковые
     /** Один и тот же город может прийти с чуть разными координатами. */
     val key: String get() = "%.2f;%.2f".format(Locale.US, lat, lon)
 
+    // Город в текст (JSON), чтобы сохранить на телефоне
     fun toJson(): JSONObject = JSONObject().put("name", name).put("subtitle", subtitle).put("lat", lat).put("lon", lon)
 
+    // И обратно: из текста в город
     companion object {
         fun fromJson(o: JSONObject) = City(o.getString("name"), o.optString("subtitle"), o.getDouble("lat"), o.getDouble("lon"))
     }
 }
 
+// Один час прогноза
 data class Hour(val time: String, val temp: Int, val code: Int, val rain: Int, val isDay: Boolean)
 
+// Один день прогноза
 data class Day(val date: String, val min: Int, val max: Int, val code: Int, val rain: Int)
 
+// Весь прогноз: погода сейчас, по часам и по дням
 data class Forecast(
     val temp: Int,
     val feels: Int,
@@ -36,8 +44,10 @@ data class Forecast(
     val days: List<Day>,
 )
 
+// Достаёт число из списка и округляет (если пусто, то 0)
 private fun JSONArray.int(i: Int): Int = if (isNull(i)) 0 else getDouble(i).roundToInt()
 
+// ГЛАВНЫЙ РАЗБОР: превращает ответ сервиса в наши объекты
 /** Разбор ответа Open-Meteo /v1/forecast. */
 fun parseForecast(body: String): Forecast {
     val json = JSONObject(body)
@@ -45,10 +55,12 @@ fun parseForecast(body: String): Forecast {
     val h = json.getJSONObject("hourly")
     val d = json.getJSONObject("daily")
 
+    // Ищем в списке часов текущий, чтобы не показывать прошедшие
     val times = h.getJSONArray("time")
     val currentHour = now.getString("time").take(13)
     var start = 0
     for (i in 0 until times.length()) if (times.getString(i).startsWith(currentHour)) { start = i; break }
+    // Берём 24 часа, начиная с текущего
     val hours = (start until minOf(start + 24, times.length())).map { i ->
         Hour(
             time = times.getString(i).substring(11, 16),
@@ -58,6 +70,7 @@ fun parseForecast(body: String): Forecast {
             isDay = h.getJSONArray("is_day").int(i) == 1,
         )
     }
+    // Собираем дни недели
     val dates = d.getJSONArray("time")
     val days = (0 until dates.length()).map { i ->
         Day(
@@ -68,11 +81,13 @@ fun parseForecast(body: String): Forecast {
             rain = d.getJSONArray("precipitation_probability_max").int(i),
         )
     }
+    // Складываем всё вместе
     return Forecast(
         temp = now.getDouble("temperature_2m").roundToInt(),
         feels = now.getDouble("apparent_temperature").roundToInt(),
         humidity = now.getDouble("relative_humidity_2m").roundToInt(),
         wind = now.getDouble("wind_speed_10m").roundToInt(),
+        // Давление переводим из гектопаскалей в мм ртутного столба
         pressure = (now.getDouble("surface_pressure") * 0.750062).roundToInt(), // гПа → мм рт. ст.
         code = now.getInt("weather_code"),
         isDay = now.getInt("is_day") == 1,
@@ -85,8 +100,10 @@ fun parseForecast(body: String): Forecast {
     )
 }
 
+// Виды неба, от них зависит картинка
 enum class Sky { CLEAR, CLOUDY, OVERCAST, FOG, RAIN, SNOW, STORM }
 
+// Сервис присылает код погоды числом, здесь переводим его в вид неба
 /** Коды погоды WMO, которые отдаёт Open-Meteo. */
 fun sky(code: Int): Sky = when (code) {
     0 -> Sky.CLEAR
@@ -98,6 +115,7 @@ fun sky(code: Int): Sky = when (code) {
     else -> Sky.OVERCAST
 }
 
+// Тот же код словами
 fun describe(code: Int): String = when (code) {
     0 -> "Ясно"
     1 -> "Почти ясно"
@@ -115,9 +133,12 @@ fun describe(code: Int): String = when (code) {
     else -> "Облачно"
 }
 
+// Совет "что надеть"
 /** Короткий совет «что надеть». */
 fun advice(f: Forecast): String {
+    // Нужен ли зонт: сейчас дождь или он вероятен в ближайшие 8 часов
     val wet = sky(f.code) == Sky.RAIN || sky(f.code) == Sky.STORM || f.hours.take(8).any { it.rain >= 60 && it.temp > 0 }
+    // Одежда зависит от того, на сколько градусов ощущается
     val clothes = when {
         f.feels <= -20 -> "Мороз! Пуховик, шапка, шарф и тёплые варежки"
         f.feels <= -5 -> "Зимняя куртка, шапка и перчатки"
@@ -129,4 +150,5 @@ fun advice(f: Forecast): String {
     return if (wet) "$clothes. Захвати зонт" else clothes
 }
 
+// Добавляет плюс к положительной температуре
 fun signed(t: Int): String = if (t > 0) "+$t°" else "$t°"

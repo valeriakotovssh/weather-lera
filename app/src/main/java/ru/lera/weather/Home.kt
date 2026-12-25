@@ -1,5 +1,6 @@
 package ru.lera.weather
 
+// Главный экран и экран поиска
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
@@ -55,15 +56,18 @@ import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.LocalDateTime
 
+// Русские названия месяцев и дней недели
 private val MONTHS = listOf("января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря")
 private val WEEK_LONG = listOf("Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье")
 private val WEEK = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
 
+// Делает подпись вида "Пятница, 25 декабря"
 private fun dateTitle(time: String): String {
     val d = LocalDateTime.parse(time)
     return "${WEEK_LONG[d.dayOfWeek.value - 1]}, ${d.dayOfMonth} ${MONTHS[d.monthValue - 1]}"
 }
 
+// Кнопка "Где я": сначала просит разрешение на геолокацию
 /** Действие «определить, где я»: спрашивает разрешение, если его ещё нет. */
 @Composable
 fun rememberLocate(vm: WeatherViewModel, onGranted: () -> Unit): () -> Unit {
@@ -77,16 +81,20 @@ fun rememberLocate(vm: WeatherViewModel, onGranted: () -> Unit): () -> Unit {
     }
 }
 
+// ГЛАВНЫЙ ЭКРАН
 @Composable
 fun HomeScreen(vm: WeatherViewModel) {
     val locate = rememberLocate(vm, vm::useMyLocation)
+    // При самом первом запуске определяем место сами
     LaunchedEffect(Unit) { if (vm.takeFirstLaunch()) locate() }
 
+    // Список, который прокручивается сверху вниз
     LazyColumn(
         Modifier.fillMaxSize().background(Dark).safeDrawingPadding().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
+            // Строка поиска и кнопка карты
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     Modifier.weight(1f).height(46.dp).clip(CircleShape).background(Panel).clickable { vm.screen = Screen.SEARCH }.padding(horizontal = 16.dp),
@@ -99,6 +107,7 @@ fun HomeScreen(vm: WeatherViewModel) {
             }
         }
         item {
+            // Кнопка "Где я" и избранные города
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     Row(
@@ -120,12 +129,14 @@ fun HomeScreen(vm: WeatherViewModel) {
                 }
             }
         }
+        // Сообщение об ошибке, если есть
         vm.message?.let { text ->
             item {
                 Text(text, Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Red).padding(14.dp), style = style(14, 800, Color.White))
             }
         }
 
+        // Если прогноза ещё нет: кружок загрузки или кнопка "повторить"
         val f = vm.forecast
         if (f == null) {
             item {
@@ -134,8 +145,10 @@ fun HomeScreen(vm: WeatherViewModel) {
                 }
             }
         } else {
+            // Большая карточка с погодой сейчас
             item { Hero(vm, f) }
             item {
+                // Совет "что надеть"
                 Card(color = Green) {
                     Text("Что надеть", style = style(13, 700, Color(0xFFBFE3CD)))
                     Text(advice(f), Modifier.padding(top = 2.dp), style = style(17, 800, Color.White))
@@ -143,6 +156,7 @@ fun HomeScreen(vm: WeatherViewModel) {
             }
             item {
                 Card {
+                    // Прогноз по часам, листается вбок
                     Text("По часам", style = style(18, 900))
                     LazyRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                         itemsIndexed(f.hours) { i, hour ->
@@ -156,8 +170,10 @@ fun HomeScreen(vm: WeatherViewModel) {
                     }
                 }
             }
+            // Прогноз на неделю
             item { WeekCard(f) }
             item {
+                // Плитки: ветер, влажность, давление, УФ, восход, закат
                 val cells = listOf(
                     "Ветер" to "${f.wind} м/с", "Влажность" to "${f.humidity}%",
                     "Давление" to "${f.pressure} мм", "УФ-индекс" to "${f.uv}",
@@ -186,11 +202,13 @@ fun HomeScreen(vm: WeatherViewModel) {
     }
 }
 
+// Карточка с закруглёнными углами
 @Composable
 fun Card(color: Color = Cream, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(color).padding(18.dp)) { content() }
 }
 
+// Большая карточка: небо, город, температура
 @Composable
 private fun Hero(vm: WeatherViewModel, f: Forecast) {
     Box(Modifier.fillMaxWidth().height(340.dp).clip(RoundedCornerShape(30.dp)).background(skyBrush(f.code, f.isDay))) {
@@ -220,9 +238,11 @@ private fun Hero(vm: WeatherViewModel, f: Forecast) {
     }
 }
 
+// Неделя
 /** Неделя: полоска показывает, где день лежит между самым холодным и самым тёплым. */
 @Composable
 private fun WeekCard(f: Forecast) {
+    // Самая низкая температура и разброс за неделю, по ним рисуются полоски
     val low = f.days.minOfOrNull { it.min } ?: 0
     val span = ((f.days.maxOfOrNull { it.max } ?: 1) - low).coerceAtLeast(1).toFloat()
     Card {
@@ -246,8 +266,10 @@ private fun WeekCard(f: Forecast) {
     }
 }
 
+// ЭКРАН ПОИСКА
 @Composable
 fun SearchScreen(vm: WeatherViewModel) {
+    // Кнопка "назад" на телефоне возвращает на главный экран
     BackHandler { vm.screen = Screen.HOME; vm.onQuery("") }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
@@ -265,6 +287,7 @@ fun SearchScreen(vm: WeatherViewModel) {
                 if (vm.query.isNotEmpty()) Icon(Icons.Filled.Close, "Очистить", Modifier.clickable { vm.onQuery("") }, tint = Ink)
             }
         }
+        // Подсказка под строкой поиска
         val note = when {
             vm.searchError != null -> vm.searchError
             vm.searching -> "Ищу…"
@@ -274,6 +297,7 @@ fun SearchScreen(vm: WeatherViewModel) {
         }
         note?.let { Text(it, Modifier.padding(top = 18.dp, start = 4.dp), style = style(14, 800, Color(0xFFB7A79D))) }
         LazyColumn(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Показываем избранное или результаты поиска
             items(if (vm.query.isEmpty()) vm.favorites else vm.results) { city ->
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Panel).clickable { vm.open(city) }.padding(horizontal = 18.dp, vertical = 12.dp)) {
                     Text(city.name, style = style(17, 900, Cream))
